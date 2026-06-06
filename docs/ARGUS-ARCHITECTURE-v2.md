@@ -1,6 +1,6 @@
 # Argus Dispatcher — Architecture Spec **v2** (research-corrected)
 
-**Author:** Timor · **Status:** Draft v2 — corrected against verified Claude Code internals (v2.1.165, June 2026)
+**Author:** Timor · **Status:** Draft v2 — corrected against verified Claude Code internals (v2.1.167, June 2026)
 **What this is:** The v1 spec, fact-checked against the *actual* `~/.claude/` surface on this machine + official Agent SDK / agent-view / Remote Control / MCP docs, then re-architected around the three decisions you just made.
 
 ---
@@ -54,7 +54,7 @@ Inspected live on this machine + cross-checked against `code.claude.com/docs`. *
 **Still to verify (carried from the Phase-0 spike — open):**
 - A real `status:"waiting"` + `waitingFor` captured live (spawn a session that asks a question / hits a permission prompt) → confirms the "needs you" signal end-to-end.
 - That `--permission-mode bypassPermissions|auto` requires the one-time interactive acceptance before scripted dispatch can use it (security guardrail, §7).
-- Cross-OS schema check on the Linux Xeon / i7 boxes — everything above is pinned on macOS (CC v2.1.165) only.
+- Cross-OS schema check on the Linux Xeon / i7 boxes — everything above is pinned on macOS (CC v2.1.167) only.
 
 ---
 
@@ -248,4 +248,4 @@ ArgusDispatcher/
 > Implement **Phase 0** of `ARGUS-ARCHITECTURE-v2.md`: a single-machine Python 3.12 `spike.py` that (a) calls `claude agents --json` and prints a live-updating Rich table of background sessions with their `status`, pinning and printing the raw schema once; (b) launches a session via `claude --bg "<prompt>"` in a given repo and tails its `~/.claude/jobs/<short>/timeline.jsonl` + `state.json`, printing state transitions and any `waiting`/`waitingFor`; and (c) **resolves the reply-injection question**: given the session's full UUID, test whether `claude -p --resume <uuid> --output-format stream-json "<reply>"` delivers a follow-up turn to that same session (vs forking a new process), trying it against an idle, a busy, and a stopped session, and report the result. Use `watchdog` for file events and `rich` for the table. Keep every Claude-Code-specific path/verb in a single `cc_adapter.py`. Clean up (`claude rm`) any sessions the spike creates.
 
 ---
-*End of spec v2. All Claude-Code specifics verified on CLI v2.1.165, 2026-06-05; treat agent view / Remote Control / `agents --json` schema as research-preview and version-pin them.*
+*End of spec v2. All Claude-Code specifics verified on CLI v2.1.167, 2026-06-06; treat agent view / Remote Control / `agents --json` schema as research-preview and version-pin them.*

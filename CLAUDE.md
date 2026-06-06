@@ -80,7 +80,7 @@ worker/         server.py (MCP server) · cc_adapter.py · health.py
 `worker/cc_adapter.py` is the **single quarantine for all Claude-Code-specific knowledge** — every CLI
 verb (`claude --bg/attach/logs/stop/respawn/rm`, `agents --json`), every file path
 (`~/.claude/jobs/<short>/state.json`, `daemon/roster.json`, `projects/<enc-cwd>/<sid>.jsonl`), and
-every schema. `agent view` is a research preview that **will drift**: `TESTED_CLI_VERSION = "2.1.165"`
+every schema. `agent view` is a research preview that **will drift**: `TESTED_CLI_VERSION = "2.1.167"`
 is pinned at the top, and this is the one file to update when the CLI changes. Nothing else in the repo
 should ever shell out to `claude` or read `~/.claude`. If you find yourself adding Claude-Code specifics
 elsewhere, that's a bug — push it into cc_adapter.

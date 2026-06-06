@@ -1,0 +1,13 @@
+# Dependabot — surface dependency security advisories and updates as PRs.
+# Dependencies were clean at release prep (pip-audit over the full tree: 0 known vulns);
+# this keeps them clean over time. Also enable Dependabot *alerts* in repo Settings →
+# Code security & analysis (works on private repos too).
+version: 2
+updates:
+  - package-ecosystem: "uv" # reads pyproject.toml + uv.lock
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"

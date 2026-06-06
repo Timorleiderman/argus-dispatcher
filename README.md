@@ -68,7 +68,7 @@ uv run --extra worker python -m dispatcher.taskq run       # placement daemon (u
 
 **Security:** a worker runs code on its machine, so treat it like an SSH endpoint. Workers require a bearer token (`ARGUS_WORKER_TOKEN`) and **refuse a non-loopback bind without one**; remote spawns are restricted to `default`/`plan` permission modes unless `ARGUS_ALLOW_BYPASS=1`; session ids and prompts are validated against injection. Transport is plain HTTP for the LAN MVP — **run workers only on a trusted, firewalled network, never exposed to the public internet**; set `ARGUS_ALLOWED_HOSTS` to turn on DNS-rebinding protection as defense-in-depth. See [`SECURITY.md`](SECURITY.md) for the threat model and how to report issues, and [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) for the deferred hardening backlog.
 
-All Claude-Code specifics are isolated in [`worker/cc_adapter.py`](worker/cc_adapter.py) — the one adapter to update when the (research-preview) CLI changes. Tested against **Claude Code v2.1.165**; the worker prints a warning at startup if your installed CLI differs.
+All Claude-Code specifics are isolated in [`worker/cc_adapter.py`](worker/cc_adapter.py) — the one adapter to update when the (research-preview) CLI changes. Tested against **Claude Code v2.1.167**; the worker prints a warning at startup if your installed CLI differs.
 
 ## Roadmap
 

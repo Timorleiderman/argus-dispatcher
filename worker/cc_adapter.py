@@ -1,6 +1,6 @@
 """cc_adapter — the ONLY module that knows Claude Code internals.
 
-Verified against Claude Code CLI **v2.1.165** (macOS), 2026-06-05. `agent view` is a research
+Verified against Claude Code CLI **v2.1.167** (macOS), 2026-06-06. `agent view` is a research
 preview: pin ``TESTED_CLI_VERSION`` and re-verify on drift. Keeping every Claude-Code specific
 (verbs, paths, schemas) here means the rest of Argus depends on one stable, swappable surface.
 
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Optional
 
-TESTED_CLI_VERSION = "2.1.165"
+TESTED_CLI_VERSION = "2.1.167"
 
 CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
 DAEMON_ROSTER = CLAUDE_HOME / "daemon" / "roster.json"
@@ -88,7 +88,7 @@ def check_cli_version() -> Optional[str]:
     to log/print it (a probe failure is left to surface via the first real call instead).
     """
     try:
-        live = claude_version().split()[0]  # "2.1.165 (Claude Code)" -> "2.1.165"
+        live = claude_version().split()[0]  # "2.1.167 (Claude Code)" -> "2.1.167"
     except Exception:  # noqa: BLE001
         return None
     if live and live != TESTED_CLI_VERSION:
