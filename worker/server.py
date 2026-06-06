@@ -37,7 +37,7 @@ INSECURE = os.environ.get("ARGUS_INSECURE") == "1"
 # behind ARGUS_ALLOW_BYPASS=1 per spec §7 — never let an unattended remote spawn bypass by default.
 _SAFE_MODES = {"default", "plan"}
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", ""}
-# Bound concurrent PTY `send_reply` ops (each holds a thread + a child process for ~10-30s).
+# Bound concurrent PTY `send_reply` ops (each holds a thread + a child process for ~10-20s).
 _PTY_LIMITER = anyio.CapacityLimiter(4)
 
 mcp = FastMCP(
@@ -53,7 +53,7 @@ mcp = FastMCP(
 
 
 # Tools are async + offload blocking work to a thread: the MCP SDK calls sync tools directly on the
-# event loop (func_metadata.py), so a blocking tool (send_reply ~30s, health/list via subprocess)
+# event loop (func_metadata.py), so a blocking tool (send_reply ~10-20s, health/list via subprocess)
 # would freeze every concurrent request and the session manager.
 
 @mcp.tool()

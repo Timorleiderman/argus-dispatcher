@@ -279,7 +279,9 @@ def list_sessions(cwd: Optional[str] = None) -> list[Session]:
 # --------------------------------------------------------------------------- #
 # control verbs
 # --------------------------------------------------------------------------- #
-_BACKGROUNDED = re.compile(r"backgrounded\s*[·•]?\s*([0-9a-f]{6,})")
+# Short id is exactly 8 hex (see `_SHORT_RE`); match that, not "6+", and stop at a non-hex char so a
+# longer hash in the output can't over-capture and a truncated one can't slip through downstream.
+_BACKGROUNDED = re.compile(r"backgrounded\s*[·•]?\s*([0-9a-f]{8})(?![0-9a-f])")
 
 
 def spawn(prompt: str, cwd: str, *, agent: Optional[str] = None,
@@ -340,24 +342,55 @@ def _sanitize_reply(text: str) -> str:
     return re.sub(r"  +", " ", re.sub(r"[\x00-\x1f]+", " ", text)).strip()
 
 
-def send_reply(short: str, text: str, *, settle_timeout: float = 30.0,
+def _reply_outcome(*, sent: bool, attach_error: Optional[str], before_updated, now_updated,
+                   before_lines: int, after_lines: int, state: dict,
+                   started_hint: bool = False) -> dict:
+    """Decide a reply's outcome from delivery + "did the turn start" signals (pure → unit-tested).
+
+    ``delivered`` — the reply bytes were typed into the PTY and attach did not error.
+    ``started``   — we saw the turn begin via ANY of: ``state.json.updatedAt`` advanced, the
+                    transcript grew, or ``state.json.state`` went working/busy. The daemon writes
+                    these asynchronously so any single signal is fragile — OR-ing them is what stops
+                    a reply that *did* land from being reported as "did not land".
+    ``ok``        — delivered AND started (confirm-on-delivery: we do NOT wait for the whole turn).
+    """
+    delivered = bool(sent and not attach_error)
+    raw = (state.get("state") or "").lower() if isinstance(state, dict) else ""
+    started = bool(
+        started_hint
+        or (now_updated is not None and now_updated != before_updated)
+        or after_lines > before_lines
+        or raw in ("working", "busy")
+    )
+    return {
+        "ok": delivered and started,
+        "delivered": delivered,
+        "started": started,
+        "advanced": started,                 # back-compat alias (older callers/tests read `advanced`)
+        "before_lines": before_lines,
+        "after_lines": after_lines,
+        "output_result": _output_result(state) if isinstance(state, dict) else None,
+        "error": attach_error,
+    }
+
+
+def send_reply(short: str, text: str, *, confirm_timeout: float = 10.0,
                render_wait: float = 6.0, capture: bool = False) -> dict:
     """Inject a follow-up turn into a LIVE background session by driving ``claude attach``.
 
-    Verified mechanism (``--resume`` is refused for running bg sessions): open a PTY with a
-    valid window size, ``claude attach <short>``, wait for the TUI to render, type *text* + Enter,
-    poll ``state.json.updatedAt`` until the turn is processed, then detach with Ctrl+Z (keeps the
-    session alive). Returns ``{ok, advanced, before_lines, after_lines, output_result, raw?}``.
+    Verified mechanism (``--resume`` is refused for running bg sessions): open a PTY with a valid
+    window size, ``claude attach <short>``, wait for the TUI to render, type *text* + Enter, then
+    confirm the turn *started* (``updatedAt`` advances / transcript grows / state goes working) and
+    return — we deliberately do NOT block for the whole turn to finish (that caused the client to
+    time out *after* a reply had already landed); the cockpit watches progress on its normal refresh.
+    Detach with Ctrl+Z (keeps the session alive). Returns ``{ok, delivered, started, advanced,
+    before_lines, after_lines, output_result, error, raw?}``.
     """
     import pty, select, struct, fcntl, termios, signal
 
     _check_short(short)
     text = _sanitize_reply(text)
-    st = read_state(short)
-    cwd = st.get("cwd") or os.getcwd()
-    tp = transcript_path(short)
-    before_lines = _count_lines(tp)
-    before_updated = st.get("updatedAt")
+    cwd = read_state(short).get("cwd") or os.getcwd()
 
     pid, fd = pty.fork()
     if pid == 0:  # child
@@ -376,7 +409,11 @@ def send_reply(short: str, text: str, *, settle_timeout: float = 30.0,
     start = time.time()
     last_data = start
     sent = False
-    advanced = False
+    started = False
+    # Anchors for "did our reply start a turn" — captured right before typing (after the render
+    # wait), NOT now, so a state change during attach/render can't skew the comparison.
+    before_updated = None
+    before_lines = 0
 
     def _drain(timeout: float) -> None:
         nonlocal last_data
@@ -407,25 +444,30 @@ def send_reply(short: str, text: str, *, settle_timeout: float = 30.0,
             if marker in rendered:
                 attach_error = marker
                 break
-        # 2) type the reply + Enter (only on success; `sent` flips only after a clean write)
+        # 2) type the reply + Enter (only on success; `sent` flips only after a clean write).
+        #    Capture the change anchors here so "did the turn start" is measured from this instant.
         if not attach_error:
+            before_updated = read_state(short).get("updatedAt")
+            before_lines = _count_lines(transcript_path(short))
             _dbg(f"{short}: type reply")
             try:
                 os.write(fd, (text + "\r").encode())
                 sent = True
             except OSError as e:
                 _dbg(f"{short}: write failed: {e}")
-        # 3) poll state.json until the turn is processed (updatedAt advances)
+        # 3) confirm the turn STARTED — short window, OR'd signals, break on first hit (fast path).
         if sent:
-            _dbg(f"{short}: poll settle")
-            deadline = time.time() + settle_timeout
+            _dbg(f"{short}: confirm start")
+            deadline = time.time() + confirm_timeout
             while time.time() < deadline:
                 _drain(0.3)
-                now_updated = read_state(short).get("updatedAt")
-                if now_updated and now_updated != before_updated:
-                    advanced = True
-                    _dbg(f"{short}: settled (updatedAt advanced)")
-                    time.sleep(0.5)
+                stx = read_state(short)
+                now_updated = stx.get("updatedAt")
+                if ((now_updated is not None and now_updated != before_updated)
+                        or (stx.get("state") or "").lower() in ("working", "busy")):
+                    started = True
+                    _dbg(f"{short}: turn started")
+                    time.sleep(0.3)
                     break
         # 4) detach (Ctrl+Z) so the session stays alive under the daemon
         _dbg(f"{short}: detach (Ctrl+Z)")
@@ -464,17 +506,13 @@ def send_reply(short: str, text: str, *, settle_timeout: float = 30.0,
         _dbg(f"{short}: teardown done (reaped={reaped})")
 
     st2 = read_state(short)
-    tp2 = transcript_path(short)
-    after_lines = _count_lines(tp2) or before_lines
-    advanced_final = advanced or (st2.get("updatedAt") != before_updated)
-    result = {
-        "ok": bool(sent and advanced_final),  # delivered AND the turn actually processed
-        "advanced": advanced_final,
-        "before_lines": before_lines,
-        "after_lines": after_lines,
-        "output_result": _output_result(st2),
-        "error": attach_error,
-    }
+    after_lines = _count_lines(transcript_path(short)) or before_lines
+    result = _reply_outcome(
+        sent=sent, attach_error=attach_error,
+        before_updated=before_updated, now_updated=st2.get("updatedAt"),
+        before_lines=before_lines, after_lines=after_lines, state=st2,
+        started_hint=started,
+    )
     if capture:
         result["raw"] = _strip_ansi(bytes(buf).decode("utf-8", "replace"))[-2000:]
     return result

@@ -307,13 +307,14 @@ class ArgusCockpit(App):
         self.notify(f"injecting reply into {row.machine}/{row.short}…")
         try:
             res = await self.source.reply(row, text)
+            err = res.get("error") if isinstance(res, dict) else None
             ok = res.get("ok") if isinstance(res, dict) else None
-            adv = res.get("advanced") if isinstance(res, dict) else None
-            if ok:
+            if err:  # attach failed — session gone/unattachable; show the real reason, not "did not land"
+                self.notify(f"reply failed: {err} → {row.short}", severity="error")
+            elif ok:
                 self.notify(f"reply delivered → {row.short}")
-            else:
-                self.notify(f"reply {'sent but not confirmed' if adv else 'did not land'} → {row.short}",
-                            severity="warning")
+            else:  # typed in but the turn's start wasn't confirmed in time — watch the table
+                self.notify(f"reply sent, couldn't confirm → {row.short}", severity="warning")
         except Exception as e:  # noqa: BLE001
             self.notify(f"reply failed: {e}", severity="error")
 

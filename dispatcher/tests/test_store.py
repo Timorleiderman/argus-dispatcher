@@ -37,7 +37,20 @@ def main() -> int:
     claimed = store.get_task(conn, cid)
     assert claimed["status"] == "placing" and claimed["worker"] == "alpha", claimed
 
-    print("STORE OK · task lifecycle + audit + atomic claim")
+    # stale-placing recovery: a placement abandoned by a crashed driver is re-queued, but a FRESH
+    # one (possibly still in flight) is left alone.
+    sid = store.add_task(conn, prompt="stranded", cwd="/r")
+    assert store.claim_task(conn, sid, "alpha") is True
+    assert store.get_task(conn, sid)["status"] == "placing"
+    assert store.requeue_stale_placing(conn, older_than=60.0) == 0, "fresh placing must not be reaped"
+    assert store.get_task(conn, sid)["status"] == "placing"
+    conn.execute("UPDATE tasks SET updated_at=? WHERE id=?", (0.0, sid))  # backdate → stale
+    assert store.requeue_stale_placing(conn, older_than=60.0) == 1, "stale placing must be reaped"
+    back = store.get_task(conn, sid)
+    assert back["status"] == "queued", back
+    assert sid in [t["id"] for t in store.queued_tasks(conn)]
+
+    print("STORE OK · task lifecycle + audit + atomic claim + stale-placing recovery")
     return 0
 
 

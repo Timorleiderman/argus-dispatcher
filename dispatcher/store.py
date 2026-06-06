@@ -98,6 +98,23 @@ def claim_task(conn, tid: str, worker: str) -> bool:
     return cur.rowcount == 1
 
 
+def requeue_stale_placing(conn, older_than: float = 60.0) -> int:
+    """Return tasks stranded in 'placing' back to 'queued'; returns how many were reaped.
+
+    ``claim_task`` flips queued → placing, then the placer spawns and sets running|error. If the
+    driver process dies in between, the row is stuck in 'placing' forever (``queued_tasks`` won't
+    see it) — a silent dispatch loss. Re-queue only rows whose ``updated_at`` is older than
+    *older_than* (well above a live spawn's bound, ≤30s MCP) so a placement still in flight is never
+    yanked out from under itself.
+    """
+    now = _now()
+    cur = conn.execute(
+        "UPDATE tasks SET status='queued', updated_at=? WHERE status='placing' AND updated_at < ?",
+        (now, now - older_than),
+    )
+    return cur.rowcount
+
+
 def _task(row: sqlite3.Row) -> dict:
     d = dict(row)
     d["target"] = json.loads(d.get("target") or "{}")

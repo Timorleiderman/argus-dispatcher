@@ -137,7 +137,10 @@ class ClusterSource(Source):
         return [r for sub in results for r in sub]
 
     async def reply(self, row: Row, text: str) -> dict:
-        return await self.clients[row.machine].reply(row.short, text)
+        # Bound a wedged worker (mirrors list_sessions/healths). Margin over the client's own
+        # reply_timeout so the inner bound surfaces a clean error before this outer guard fires.
+        client = self.clients[row.machine]
+        return await asyncio.wait_for(client.reply(row.short, text), timeout=client.reply_timeout + 5.0)
 
     async def stop(self, row: Row) -> dict:
         return await self.clients[row.machine].stop(row.short)

@@ -42,6 +42,9 @@ class TaskManager:
 
     async def place_once(self) -> int:
         """Try to place every queued task; return how many were placed this tick."""
+        reaped = store.requeue_stale_placing(self.conn)  # recover placements abandoned by a crash
+        if reaped:
+            store.audit(self.conn, "requeue_stale", actor=self.actor, detail={"count": reaped})
         queued = store.queued_tasks(self.conn)
         if not queued:
             return 0

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Pure-function unit tests for cc_adapter (no claude CLI, no network, stdlib only).
 
-Covers the two bits of logic most likely to silently misbehave: the reply sanitizer (a reply must
-never detach/interrupt/submit-early, yet must keep word boundaries) and the state normalizer (which
-decides whether a session shows as "needs you").
+Covers the bits of logic most likely to silently misbehave: the reply sanitizer (a reply must
+never detach/interrupt/submit-early, yet must keep word boundaries), the state normalizer (which
+decides whether a session shows as "needs you"), the reply-outcome decision (which decides whether
+a delivered reply is reported as landed — the bug that made replies look like they "didn't land"),
+and the short-id parser.
 
 Run:  uv run python worker/tests/test_cc_adapter.py
 """
@@ -13,7 +15,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from worker.cc_adapter import _sanitize_reply, _check_short, to_argus_state  # noqa: E402
+from worker.cc_adapter import (  # noqa: E402
+    _sanitize_reply, _check_short, to_argus_state, _reply_outcome, _BACKGROUNDED,
+)
 
 
 def test_sanitize_reply() -> None:
@@ -57,11 +61,63 @@ def test_to_argus_state() -> None:
         assert got == expected, f"to_argus_state({status!r}, {state!r}) = {got!r}, want {expected!r}"
 
 
+def test_reply_outcome() -> None:
+    # updatedAt advanced → delivered + started → ok
+    r = _reply_outcome(sent=True, attach_error=None, before_updated="t1", now_updated="t2",
+                       before_lines=5, after_lines=5, state={"updatedAt": "t2"})
+    assert r["ok"] and r["delivered"] and r["started"] and r["advanced"], r
+
+    # transcript grew but updatedAt unchanged → still counts as started (multi-signal, not just one)
+    r = _reply_outcome(sent=True, attach_error=None, before_updated="t1", now_updated="t1",
+                       before_lines=5, after_lines=7, state={})
+    assert r["ok"] and r["started"], r
+
+    # state went working/busy → started
+    r = _reply_outcome(sent=True, attach_error=None, before_updated="t1", now_updated="t1",
+                       before_lines=0, after_lines=0, state={"state": "busy"})
+    assert r["ok"] and r["started"], r
+
+    # mid-write/missing state (both None, no growth, no state) → NO false positive, ok=False
+    r = _reply_outcome(sent=True, attach_error=None, before_updated=None, now_updated=None,
+                       before_lines=5, after_lines=5, state={})
+    assert r["delivered"] and not r["started"] and not r["ok"], r
+
+    # a start seen mid-poll but lost from the final snapshot (mid-write) still counts via the hint
+    r = _reply_outcome(sent=True, attach_error=None, before_updated="t1", now_updated=None,
+                       before_lines=0, after_lines=0, state={}, started_hint=True)
+    assert r["ok"] and r["started"], r
+
+    # attach failed → NOT delivered, ok=False even if signals look advanced; error surfaced
+    r = _reply_outcome(sent=False, attach_error="No job matching", before_updated=None,
+                       now_updated="t9", before_lines=0, after_lines=9, state={"state": "working"})
+    assert not r["delivered"] and not r["ok"] and r["error"] == "No job matching", r
+
+    # output_result is pulled from state.output.result
+    r = _reply_outcome(sent=True, attach_error=None, before_updated="t1", now_updated="t2",
+                       before_lines=0, after_lines=0, state={"updatedAt": "t2", "output": {"result": "done"}})
+    assert r["output_result"] == "done", r
+
+
+def test_backgrounded() -> None:
+    # exactly-8-hex short id is captured, with or without the middot
+    assert _BACKGROUNDED.search("backgrounded · a906d712").group(1) == "a906d712"
+    assert _BACKGROUNDED.search("backgrounded a906d712").group(1) == "a906d712"
+    assert _BACKGROUNDED.search("session backgrounded · deadbeef\nrunning…").group(1) == "deadbeef"
+    # too-short (6/7 hex) must NOT match — a truncated id can't slip through
+    assert _BACKGROUNDED.search("backgrounded · a906d7") is None
+    assert _BACKGROUNDED.search("backgrounded · a906d71") is None
+    # a longer hex run must NOT be silently truncated to 8 — fail loudly instead of guessing
+    assert _BACKGROUNDED.search("backgrounded · a906d712ff") is None
+
+
 def main() -> int:
     test_sanitize_reply()
     test_check_short()
     test_to_argus_state()
-    print("CC_ADAPTER OK · reply sanitizer + short-id validation + state normalization")
+    test_reply_outcome()
+    test_backgrounded()
+    print("CC_ADAPTER OK · reply sanitizer + short-id validation + state normalization "
+          "+ reply outcome + backgrounded parse")
     return 0
 
 
