@@ -1,0 +1,16 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.uv/
+*.egg-info/
+dist/
+build/
+
+# env / secrets
+.env
+*.local.json
+~/.config/hydra/
+
+# os
+.DS_Store

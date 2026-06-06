@@ -1,0 +1,24 @@
+[project]
+name = "argus-dispatcher"
+version = "0.0.1"
+description = "Distributed Claude Code agent orchestrator — one cockpit for background sessions across your LAN machines."
+readme = "README.md"
+requires-python = ">=3.12"
+# Phase 0 (spike) needs only rich; later phases add the worker/dispatcher stacks below.
+dependencies = ["rich>=13"]
+
+[project.optional-dependencies]
+# Only deps actually imported today. Future-phase stacks (FastAPI dispatcher + SSE via watchdog,
+# SQLModel, JWT) are described in docs/ARGUS-ARCHITECTURE-v2.md and return with their phase.
+worker = ["psutil>=5.9", "mcp>=1.2", "httpx>=0.27", "uvicorn>=0.29", "starlette>=0.37"]
+dispatcher = ["mcp>=1.2", "httpx>=0.27"]
+tui = ["textual>=0.60"]
+gpu = ["pynvml>=11.5"]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
