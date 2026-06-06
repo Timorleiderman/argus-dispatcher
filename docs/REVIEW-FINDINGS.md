@@ -6,8 +6,9 @@ the detail lives in git history. What remains below is the **deferred work**, ca
 **"3+" hardening phase** (see the [README roadmap](../README.md#roadmap)).
 
 ## Transport & security hardening
-- **mTLS / Origin checks:** DNS-rebinding protection is off (`worker/server.py`, token-mitigated)
-  and transport is plain HTTP. Add `allowed_hosts`/`allowed_origins` and an mTLS option.
+- **mTLS / HTTPS:** transport is still plain HTTP, so a bearer token crosses the wire in cleartext
+  (LAN-only mitigation). Add an HTTPS/mTLS option. *(DNS-rebinding protection is now opt-in via
+  `ARGUS_ALLOWED_HOSTS`/`ARGUS_ALLOWED_ORIGINS` — `worker/server.py`; was previously hard-off.)*
 - **`sandbox-runtime`:** run unattended dispatched sessions under filesystem + network-egress
   isolation (spec §7) — not yet integrated.
 - **`bypassPermissions` guardrail:** confirm CC's one-time interactive acceptance is required before

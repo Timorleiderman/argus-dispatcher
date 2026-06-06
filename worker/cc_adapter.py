@@ -80,6 +80,23 @@ def claude_version() -> str:
     return _run(["--version"]).strip()
 
 
+def check_cli_version() -> Optional[str]:
+    """Warn (return a message) if the live CLI version != ``TESTED_CLI_VERSION``, else ``None``.
+
+    ``agents``/``attach`` are research-preview surfaces that *will* drift; surfacing a version
+    mismatch at startup turns a silent schema break into a visible heads-up. Callers decide whether
+    to log/print it (a probe failure is left to surface via the first real call instead).
+    """
+    try:
+        live = claude_version().split()[0]  # "2.1.165 (Claude Code)" -> "2.1.165"
+    except Exception:  # noqa: BLE001
+        return None
+    if live and live != TESTED_CLI_VERSION:
+        return (f"Claude Code CLI {live} != tested {TESTED_CLI_VERSION} — `agents`/`attach` output may "
+                f"have drifted; re-verify and update worker/cc_adapter.py if Argus misbehaves.")
+    return None
+
+
 def _run(args: list[str], cwd: Optional[str] = None, timeout: int = 30) -> str:
     """Run ``claude <args>`` and return stdout (stderr merged). Raises on non-zero."""
     proc = subprocess.run(
@@ -249,7 +266,17 @@ def to_argus_state(status: str, state: dict) -> str:
 def list_sessions(cwd: Optional[str] = None) -> list[Session]:
     """Live sessions via ``claude agents --json``, enriched from per-job ``state.json``."""
     out = _run(["agents", "--json"])
-    raw = json.loads(out) if out.strip() else []
+    # Fail loudly + locally on CLI drift (every other parser here is guarded too): a research-preview
+    # schema change should surface as a clear error the boundary degrades to an offline row, not a
+    # raw JSONDecodeError/TypeError or a silently-empty roster.
+    try:
+        raw = json.loads(out) if out.strip() else []
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"`claude agents --json` returned non-JSON (CLI drift? tested "
+                           f"{TESTED_CLI_VERSION}): {out[:200]!r}") from e
+    if not isinstance(raw, list):
+        raise RuntimeError(f"`claude agents --json` returned {type(raw).__name__}, expected a list "
+                           f"(CLI drift? tested {TESTED_CLI_VERSION}): {str(raw)[:200]!r}")
     sessions: list[Session] = []
     for e in raw:
         sid = e.get("sessionId", "")

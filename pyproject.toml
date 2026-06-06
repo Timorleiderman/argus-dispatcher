@@ -4,8 +4,26 @@ version = "0.0.1"
 description = "Distributed Claude Code agent orchestrator — one cockpit for background sessions across your LAN machines."
 readme = "README.md"
 requires-python = ">=3.12"
+license = { file = "LICENSE" }
+authors = [{ name = "Timor Leiderman" }]
+keywords = ["claude", "claude-code", "orchestrator", "mcp", "agents", "lan", "dispatcher", "tui"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Environment :: Console",
+    "Topic :: Software Development :: Build Tools",
+]
 # Phase 0 (spike) needs only rich; later phases add the worker/dispatcher stacks below.
 dependencies = ["rich>=13"]
+
+[project.urls]
+Homepage = "https://github.com/Timorleiderman/argus-dispatcher"
+Repository = "https://github.com/Timorleiderman/argus-dispatcher"
+Issues = "https://github.com/Timorleiderman/argus-dispatcher/issues"
 
 [project.optional-dependencies]
 # Only deps actually imported today. Future-phase stacks (FastAPI dispatcher + SSE via watchdog,

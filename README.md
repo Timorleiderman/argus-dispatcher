@@ -8,6 +8,8 @@ Argus sits **on top of** Claude Code's `agent view` (it does not fork or reimple
 
 - 📐 Architecture, verified Claude Code internals (§2), and the reply-injection verdict (§5): [`docs/ARGUS-ARCHITECTURE-v2.md`](docs/ARGUS-ARCHITECTURE-v2.md)
 
+> ⚠️ **Unofficial — not affiliated with Anthropic.** Argus is an independent, community-built tool. It is **not** endorsed, maintained, or supported by Anthropic. It drives the Claude Code CLI — a research-preview surface that **will** change — so Argus can break with future Claude Code updates. All such coupling is quarantined in [`worker/cc_adapter.py`](worker/cc_adapter.py), and the worker warns at startup when your installed CLI differs from the tested version. For official tooling see [claude.com/claude-code](https://claude.com/claude-code). Licensed under [Apache-2.0](LICENSE).
+
 ## Status
 
 **Phase 0 (spike) — done ✅**  ·  **Phase 1a (local cockpit) — done ✅.** Single-machine, no network.
@@ -64,9 +66,9 @@ uv run --extra worker python -m dispatcher.taskq audit     # append-only command
 uv run --extra worker python -m dispatcher.taskq run       # placement daemon (uses the worker registry)
 ```
 
-**Security:** workers require a bearer token (`ARGUS_WORKER_TOKEN`) and **refuse a non-loopback bind without one**; remote spawns are restricted to `default`/`plan` permission modes unless `ARGUS_ALLOW_BYPASS=1`; session ids and prompts are validated against injection. See [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) for the deferred hardening backlog.
+**Security:** a worker runs code on its machine, so treat it like an SSH endpoint. Workers require a bearer token (`ARGUS_WORKER_TOKEN`) and **refuse a non-loopback bind without one**; remote spawns are restricted to `default`/`plan` permission modes unless `ARGUS_ALLOW_BYPASS=1`; session ids and prompts are validated against injection. Transport is plain HTTP for the LAN MVP — **run workers only on a trusted, firewalled network, never exposed to the public internet**; set `ARGUS_ALLOWED_HOSTS` to turn on DNS-rebinding protection as defense-in-depth. See [`SECURITY.md`](SECURITY.md) for the threat model and how to report issues, and [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) for the deferred hardening backlog.
 
-All Claude-Code specifics are isolated in [`worker/cc_adapter.py`](worker/cc_adapter.py) — the one adapter to update when the (research-preview) CLI changes. Tested against **Claude Code v2.1.165**.
+All Claude-Code specifics are isolated in [`worker/cc_adapter.py`](worker/cc_adapter.py) — the one adapter to update when the (research-preview) CLI changes. Tested against **Claude Code v2.1.165**; the worker prints a warning at startup if your installed CLI differs.
 
 ## Roadmap
 
@@ -93,6 +95,10 @@ uv run --extra worker python dispatcher/tests/test_worker_mcp.py   # real MCP se
 uv run --extra tui python tui/tests/test_cockpit_queue.py          # s → queue → placed
 uv run --extra tui python tui/tests/test_cockpit_actions.py        # action routing + offline guard
 uv run --extra tui --extra worker python tui/tests/test_cockpit_smoke.py   # live local roster (read-only)
+uv run --extra worker python worker/tests/test_server_guards.py    # bind refusal + permission-mode gate
+uv run python dispatcher/tests/test_cluster_degrade.py             # hung worker → offline row, fan-out bounded
+uv run python dispatcher/tests/test_taskq_spawn_failure.py         # failed spawn → error, queue keeps placing
+uv run python dispatcher/tests/test_registry.py                    # worker-config validation + env override
 ```
 
 **Live** (spawns real `claude` sessions — uses quota, removes them after):
