@@ -7,7 +7,7 @@
 
 ## 0. Implementation status (updated 2026-06-06)
 
-This document is the **design north-star**; it intentionally describes more than is built. The authoritative phase tracker is the [README roadmap](../README.md#roadmap); the code-review/hardening log is [`REVIEW-FINDINGS.md`](REVIEW-FINDINGS.md). **Built: Phase 0–3** (local + multi-machine cockpit, worker MCP server, hardware-aware routing, durable SQLite queue + audit). Deltas between this spec and the current code:
+This document is the **design north-star**; it intentionally describes more than is built. The authoritative phase tracker is the [README roadmap](../README.md#roadmap); the deferred hardening backlog is [`REVIEW-FINDINGS.md`](REVIEW-FINDINGS.md). **Built: Phase 0–3** (local + multi-machine cockpit, worker MCP server, hardware-aware routing, durable SQLite queue + audit). Deltas between this spec and the current code:
 
 | Spec says | Built today | Where |
 |---|---|---|
@@ -50,6 +50,11 @@ Inspected live on this machine + cross-checked against `code.claude.com/docs`. *
 | Sessions die on sleep/shutdown | Survive **sleep**; die on **shutdown**. Recover with `claude respawn --all`. Daemon keeps a pre-spawned "spare" pool and "claims" spares for new sessions. | ✅ correct (refined) |
 | Auth / quota | OAuth/subscription via `claude auth login` (daemon auto-refreshes tokens) or `ANTHROPIC_API_KEY`. **From 2026-06-15, Agent SDK + `claude -p` draw from a separate monthly "Agent SDK credit" pool**; N parallel sessions burn ~N× faster. | ⚠️ plan for it |
 | Remote control of a machine doesn't exist | `claude remote-control` EXISTS: Anthropic-hosted relay, **outbound-only**, drives one host from claude.ai/code or the mobile app, capacity 32, spawn `same-dir\|worktree\|session`. **Per-host, not multi-machine.** | 🌟 build AROUND, don't duplicate |
+
+**Still to verify (carried from the Phase-0 spike — open):**
+- A real `status:"waiting"` + `waitingFor` captured live (spawn a session that asks a question / hits a permission prompt) → confirms the "needs you" signal end-to-end.
+- That `--permission-mode bypassPermissions|auto` requires the one-time interactive acceptance before scripted dispatch can use it (security guardrail, §7).
+- Cross-OS schema check on the Linux Xeon / i7 boxes — everything above is pinned on macOS (CC v2.1.165) only.
 
 ---
 

@@ -6,8 +6,7 @@ One cockpit to launch, watch, and steer Claude Code background sessions across *
 
 Argus sits **on top of** Claude Code's `agent view` (it does not fork or reimplement it): each machine runs a tiny **worker** (an MCP server wrapping `claude agents`), and one always-on **dispatcher** aggregates them into a global table + task router. The single defensible gap it fills: *hardware-aware fan-out across multiple persistent machines* — something `agent view` (local-only), Remote Control (one host), and cloud Claude Code (ephemeral VMs) don't do.
 
-- 📐 Architecture: [`docs/ARGUS-ARCHITECTURE-v2.md`](docs/ARGUS-ARCHITECTURE-v2.md)
-- 🔬 Verified internals + the reply-injection verdict: [`docs/PHASE0-FINDINGS.md`](docs/PHASE0-FINDINGS.md)
+- 📐 Architecture, verified Claude Code internals (§2), and the reply-injection verdict (§5): [`docs/ARGUS-ARCHITECTURE-v2.md`](docs/ARGUS-ARCHITECTURE-v2.md)
 
 ## Status
 
@@ -65,7 +64,7 @@ uv run --extra worker python -m dispatcher.taskq audit     # append-only command
 uv run --extra worker python -m dispatcher.taskq run       # placement daemon (uses the worker registry)
 ```
 
-**Security:** workers require a bearer token (`ARGUS_WORKER_TOKEN`) and **refuse a non-loopback bind without one**; remote spawns are restricted to `default`/`plan` permission modes unless `ARGUS_ALLOW_BYPASS=1`; session ids and prompts are validated against injection. See [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) for the code-review + hardening log.
+**Security:** workers require a bearer token (`ARGUS_WORKER_TOKEN`) and **refuse a non-loopback bind without one**; remote spawns are restricted to `default`/`plan` permission modes unless `ARGUS_ALLOW_BYPASS=1`; session ids and prompts are validated against injection. See [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md) for the deferred hardening backlog.
 
 All Claude-Code specifics are isolated in [`worker/cc_adapter.py`](worker/cc_adapter.py) — the one adapter to update when the (research-preview) CLI changes. Tested against **Claude Code v2.1.165**.
 
@@ -102,4 +101,4 @@ uv run --extra tui --extra worker python tui/tests/test_cockpit_smoke.py   # liv
 uv run --extra worker python dispatcher/tests/test_cluster.py      # two local workers + routed spawn + live queue
 ```
 
-The deep-review log (two passes) lives in [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md).
+Deferred hardening items (carried from two deep-review passes) are tracked in [`docs/REVIEW-FINDINGS.md`](docs/REVIEW-FINDINGS.md).
